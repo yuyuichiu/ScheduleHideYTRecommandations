@@ -1,5 +1,7 @@
 # YouTube Focus Schedule
 
+![overview](assets/image-1.png)
+
 A Chrome extension designed to help you stay productive by blocking distracting YouTube features and recommendations during your scheduled focus hours.
 
 ## Features
@@ -25,6 +27,12 @@ You can set up custom focus schedules for different days to automatically apply 
 - **Weekdays**: Custom time blocks for Monday to Friday.
 - **Weekends**: Custom time blocks for Saturday and Sunday.
 - **HK Public Holidays**: Custom time blocks for Hong Kong Public Holidays.
+
+## Anti-Impulse Verification
+
+To prevent impulsive changes to your focus schedules, the extension features a built-in security lock. If you attempt to reduce restrictions (e.g., toggling features off or reducing scheduled time blocks), you will be required to type a randomly generated 300-character string accurately before the new settings can be saved. This acts as a friction point to ensure you genuinely want to modify your focus parameters.
+
+![anti-impluse](assets/image.png)
 
 ## Installation
 

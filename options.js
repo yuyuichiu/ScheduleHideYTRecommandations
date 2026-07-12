@@ -1,4 +1,115 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const unlockOverlay = document.getElementById('unlock-overlay');
+  const randomTextDisplay = document.getElementById('random-text-display');
+  const unlockInput = document.getElementById('unlock-input');
+  const unlockProgress = document.getElementById('unlock-progress');
+  const unlockStatus = document.getElementById('unlock-status');
+  const unlockCancelBtn = document.getElementById('unlock-cancel-btn');
+
+  let hasExistingSettings = false;
+  let originalSettings = {
+    scheduleWeekday: [],
+    scheduleWeekend: [],
+    scheduleHoliday: [],
+    features: {}
+  };
+  let targetString = '';
+  let unlockSuccessCallback = null;
+
+  function renderTargetString(typed) {
+    randomTextDisplay.innerHTML = '';
+    let remaining = '';
+    for (let i = 0; i < targetString.length; i++) {
+      if (i < typed.length) {
+        const span = document.createElement('span');
+        span.className = typed[i] === targetString[i] ? 'matched' : 'error';
+        span.textContent = targetString[i];
+        randomTextDisplay.appendChild(span);
+      } else {
+        remaining += targetString[i];
+      }
+    }
+    if (remaining) {
+      randomTextDisplay.appendChild(document.createTextNode(remaining));
+    }
+  }
+
+  unlockInput.addEventListener('paste', (e) => {
+    e.preventDefault(); // Prevent pasting to ensure typing
+  });
+
+  unlockInput.addEventListener('input', (e) => {
+    if (!targetString) return;
+    
+    const typed = e.target.value;
+    renderTargetString(typed);
+    
+    let correctCount = 0;
+    let hasError = false;
+    for (let i = 0; i < typed.length; i++) {
+      if (typed[i] === targetString[i]) {
+        correctCount++;
+      } else {
+        hasError = true;
+        break; // Stop counting consecutive correct characters once there's an error
+      }
+    }
+    
+    if (hasError) {
+      unlockStatus.textContent = 'Typo detected. Please fix it.';
+      unlockStatus.style.color = 'var(--error)';
+    } else {
+      unlockStatus.textContent = '';
+    }
+
+    const progress = Math.min((correctCount / targetString.length) * 100, 100);
+    unlockProgress.style.width = `${progress}%`;
+
+    if (correctCount === targetString.length && !hasError) {
+      targetString = '';
+      unlockOverlay.classList.add('hidden');
+      unlockInput.blur(); // Remove focus
+      if (unlockSuccessCallback) {
+        unlockSuccessCallback();
+        unlockSuccessCallback = null;
+      }
+    }
+  });
+
+  function showUnlockOverlay(onSuccess) {
+    unlockSuccessCallback = onSuccess;
+    
+    const charset = 'abcdefghijklmnopqrstuvwxyz';
+    targetString = '';
+    for (let i = 0; i < 300; i++) {
+      targetString += charset.charAt(Math.floor(Math.random() * charset.length));
+    }
+    
+    unlockOverlay.classList.remove('hidden');
+    unlockInput.value = '';
+    unlockProgress.style.width = '0%';
+    unlockStatus.textContent = '';
+    renderTargetString('');
+    
+    setTimeout(() => unlockInput.focus(), 50);
+  }
+
+  function cancelUnlock() {
+    targetString = '';
+    unlockOverlay.classList.add('hidden');
+    unlockSuccessCallback = null;
+  }
+
+  if (unlockCancelBtn) {
+    unlockCancelBtn.addEventListener('click', cancelUnlock);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !unlockOverlay.classList.contains('hidden')) {
+      cancelUnlock();
+    }
+  });
+
   const saveBtn = document.getElementById('saveBtn');
   const statusDiv = document.getElementById('status');
   
@@ -69,6 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Load the currently saved schedule and features
   if (typeof chrome !== 'undefined' && chrome.storage) {
     chrome.storage.sync.get(['scheduleWeekday', 'scheduleWeekend', 'scheduleHoliday', 'features'], (result) => {
+      let hasData = false;
       
       const loadSchedule = (type, data) => {
         if (!data) return;
@@ -76,6 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
         arr.forEach(session => {
           if (session.start || session.end) {
             addSessionToUI(type, session.start, session.end);
+            hasData = true;
           }
         });
         updateEmptyStates(type);
@@ -92,8 +205,17 @@ document.addEventListener('DOMContentLoaded', () => {
         featureIds.forEach(id => {
           if (result.features[id] && featureCheckboxes[id]) {
             featureCheckboxes[id].checked = true;
+            hasData = true;
           }
         });
+      }
+
+      if (hasData) {
+        hasExistingSettings = true;
+        originalSettings.scheduleWeekday = result.scheduleWeekday || [];
+        originalSettings.scheduleWeekend = result.scheduleWeekend || [];
+        originalSettings.scheduleHoliday = result.scheduleHoliday || [];
+        originalSettings.features = result.features || {};
       }
     });
   } else {
@@ -158,6 +280,50 @@ document.addEventListener('DOMContentLoaded', () => {
     return null;
   }
 
+  function calculateBlockedMinutes(schedule) {
+    const mins = new Array(1440).fill(false);
+    if (!schedule) return mins;
+    schedule.forEach(s => {
+      if (!s.start || !s.end) return;
+      const [sh, sm] = s.start.split(':').map(Number);
+      const [eh, em] = s.end.split(':').map(Number);
+      const startMin = sh * 60 + sm;
+      const endMin = eh * 60 + em;
+      for (let i = startMin; i < endMin; i++) {
+        mins[i] = true;
+      }
+    });
+    return mins;
+  }
+
+  function isTimeReduced(oldSchedule, newSchedule) {
+    const oldMins = calculateBlockedMinutes(oldSchedule);
+    const newMins = calculateBlockedMinutes(newSchedule);
+    
+    for (let i = 0; i < 1440; i++) {
+      if (oldMins[i] && !newMins[i]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function requiresUnlock(newWeekday, newWeekend, newHoliday, newFeatures) {
+    if (!hasExistingSettings) return false;
+
+    for (const id of featureIds) {
+      if (originalSettings.features[id] === true && newFeatures[id] !== true) {
+        return true;
+      }
+    }
+
+    if (isTimeReduced(originalSettings.scheduleWeekday, newWeekday)) return true;
+    if (isTimeReduced(originalSettings.scheduleWeekend, newWeekend)) return true;
+    if (isTimeReduced(originalSettings.scheduleHoliday, newHoliday)) return true;
+
+    return false;
+  }
+
   saveBtn.addEventListener('click', () => {
     const scheduleWeekday = getSessionsFromUI('weekday');
     const scheduleWeekend = getSessionsFromUI('weekend');
@@ -179,19 +345,41 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    if (typeof chrome !== 'undefined' && chrome.storage) {
-      chrome.storage.sync.set({ 
-        scheduleWeekday, 
-        scheduleWeekend, 
-        scheduleHoliday, 
-        features 
-      }, () => {
-        showStatus('Settings saved successfully!');
-        chrome.runtime.sendMessage({ action: 'scheduleUpdated' });
-      });
+    const performSave = () => {
+      if (typeof chrome !== 'undefined' && chrome.storage) {
+        chrome.storage.sync.set({ 
+          scheduleWeekday, 
+          scheduleWeekend, 
+          scheduleHoliday, 
+          features 
+        }, () => {
+          hasExistingSettings = true;
+          originalSettings = {
+            scheduleWeekday: JSON.parse(JSON.stringify(scheduleWeekday)),
+            scheduleWeekend: JSON.parse(JSON.stringify(scheduleWeekend)),
+            scheduleHoliday: JSON.parse(JSON.stringify(scheduleHoliday)),
+            features: JSON.parse(JSON.stringify(features))
+          };
+          showStatus('Settings saved successfully!');
+          chrome.runtime.sendMessage({ action: 'scheduleUpdated' });
+        });
+      } else {
+        console.log('Saved:', { scheduleWeekday, scheduleWeekend, scheduleHoliday, features });
+        hasExistingSettings = true;
+        originalSettings = {
+          scheduleWeekday: JSON.parse(JSON.stringify(scheduleWeekday)),
+          scheduleWeekend: JSON.parse(JSON.stringify(scheduleWeekend)),
+          scheduleHoliday: JSON.parse(JSON.stringify(scheduleHoliday)),
+          features: JSON.parse(JSON.stringify(features))
+        };
+        showStatus('Settings saved (mocked context)!');
+      }
+    };
+
+    if (requiresUnlock(scheduleWeekday, scheduleWeekend, scheduleHoliday, features)) {
+      showUnlockOverlay(performSave);
     } else {
-      console.log('Saved:', { scheduleWeekday, scheduleWeekend, scheduleHoliday, features });
-      showStatus('Settings saved (mocked context)!');
+      performSave();
     }
   });
 });
