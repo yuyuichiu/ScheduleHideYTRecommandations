@@ -70,7 +70,7 @@ function applyBlockState(isBlocked, features = {}) {
       cssRules.push(`ytd-masthead, #masthead-container, ytm-header-bar { display: none !important; }`);
     }
     if (features.f_disableEndCards) {
-      cssRules.push(`.ytp-ce-element, .ytp-endscreen-content { display: none !important; }`);
+      cssRules.push(`.ytp-ce-element, .ytp-endscreen-content, .ytp-iv-video-content, .ytp-fullscreen-grid-main-content, .ytp-modern-videowall-still { display: none !important; }`);
     }
     if (features.f_blackAndWhite) {
       cssRules.push(`html { filter: grayscale(100%) !important; }`);
