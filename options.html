@@ -49,7 +49,7 @@
       font-family: 'Inter', sans-serif;
       background-color: var(--bg-color);
       color: var(--text-main);
-      padding: 40px 20px;
+      padding: 20px;
       display: flex;
       justify-content: center;
       line-height: 1.5;
@@ -60,7 +60,7 @@
       max-width: 900px;
       display: flex;
       flex-direction: column;
-      gap: 24px;
+      gap: 16px;
     }
 
     header {
@@ -98,7 +98,7 @@
     .card {
       background: var(--card-bg);
       border-radius: var(--radius);
-      padding: 32px;
+      padding: 24px;
       box-shadow: var(--shadow-md);
       border: 1px solid var(--border);
     }
@@ -106,8 +106,8 @@
     .card h2 {
       font-size: 20px;
       font-weight: 600;
-      margin-bottom: 24px;
-      padding-bottom: 16px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
@@ -312,7 +312,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      margin-top: 10px;
+      margin-top: 0px;
     }
 
     .btn-primary {
@@ -342,8 +342,34 @@
       box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
     }
 
+    .btn-secondary {
+      background: var(--card-bg);
+      color: var(--primary);
+      border: 1px solid var(--primary);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      width: 100%;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(99, 102, 241, 0.05);
+    }
+
+    .import-export-group {
+      display: flex;
+      gap: 12px;
+      margin-top: 12px;
+      width: 100%;
+      max-width: 300px;
+    }
+
     .status-message {
-      margin-top: 16px;
+      margin-top: 8px;
       font-size: 14px;
       font-weight: 500;
       opacity: 0;
@@ -681,6 +707,11 @@
     
     <div class="action-bar">
       <button id="saveBtn" class="btn-primary">Save Settings</button>
+      <div class="import-export-group">
+        <button id="exportBtn" class="btn-secondary">Export JSON</button>
+        <button id="importBtn" class="btn-secondary">Import JSON</button>
+      </div>
+      <input type="file" id="importFile" accept=".json" style="display: none;" />
       <div id="status" class="status-message"></div>
     </div>
   </div>

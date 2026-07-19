@@ -382,4 +382,133 @@ document.addEventListener('DOMContentLoaded', () => {
       performSave();
     }
   });
+
+  const exportBtn = document.getElementById('exportBtn');
+  const importBtn = document.getElementById('importBtn');
+  const importFile = document.getElementById('importFile');
+
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      const scheduleWeekday = getSessionsFromUI('weekday');
+      const scheduleWeekend = getSessionsFromUI('weekend');
+      const scheduleHoliday = getSessionsFromUI('holiday');
+      const features = {};
+      featureIds.forEach(id => {
+        if (featureCheckboxes[id]) {
+          features[id] = featureCheckboxes[id].checked;
+        }
+      });
+
+      const settings = { scheduleWeekday, scheduleWeekend, scheduleHoliday, features };
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(settings, null, 2));
+      const downloadAnchorNode = document.createElement('a');
+      downloadAnchorNode.setAttribute("href", dataStr);
+      downloadAnchorNode.setAttribute("download", "youtube_focus_settings.json");
+      document.body.appendChild(downloadAnchorNode);
+      downloadAnchorNode.click();
+      downloadAnchorNode.remove();
+      showStatus('Settings exported to JSON.');
+    });
+  }
+
+  if (importBtn && importFile) {
+    importBtn.addEventListener('click', () => {
+      importFile.click();
+    });
+
+    importFile.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const settings = JSON.parse(event.target.result);
+          
+          const newWeekday = settings.scheduleWeekday || [];
+          const newWeekend = settings.scheduleWeekend || [];
+          const newHoliday = settings.scheduleHoliday || [];
+          const newFeatures = settings.features || {};
+
+          const errorMsg = validateSchedules(newWeekday, 'Weekday') ||
+                           validateSchedules(newWeekend, 'Weekend') ||
+                           validateSchedules(newHoliday, 'Holiday');
+
+          if (errorMsg) {
+            showStatus('Import error: ' + errorMsg, true);
+            importFile.value = '';
+            return;
+          }
+
+          const performImportSave = () => {
+            ['weekday', 'weekend', 'holiday'].forEach(type => {
+              const container = containers[type];
+              const items = container.querySelectorAll('.session-item');
+              items.forEach(item => item.remove());
+            });
+            
+            const loadSchedule = (type, data) => {
+              if (!data) return;
+              let arr = Array.isArray(data) ? data : (data.start && data.end ? [data] : []);
+              arr.forEach(session => {
+                if (session.start || session.end) {
+                  addSessionToUI(type, session.start, session.end);
+                }
+              });
+            };
+
+            loadSchedule('weekday', newWeekday);
+            loadSchedule('weekend', newWeekend);
+            loadSchedule('holiday', newHoliday);
+            ['weekday', 'weekend', 'holiday'].forEach(type => updateEmptyStates(type));
+
+            featureIds.forEach(id => {
+              if (featureCheckboxes[id]) {
+                featureCheckboxes[id].checked = !!newFeatures[id];
+              }
+            });
+
+            if (typeof chrome !== 'undefined' && chrome.storage) {
+              chrome.storage.sync.set({ 
+                scheduleWeekday: newWeekday, 
+                scheduleWeekend: newWeekend, 
+                scheduleHoliday: newHoliday, 
+                features: newFeatures 
+              }, () => {
+                hasExistingSettings = true;
+                originalSettings = {
+                  scheduleWeekday: JSON.parse(JSON.stringify(newWeekday)),
+                  scheduleWeekend: JSON.parse(JSON.stringify(newWeekend)),
+                  scheduleHoliday: JSON.parse(JSON.stringify(newHoliday)),
+                  features: JSON.parse(JSON.stringify(newFeatures))
+                };
+                showStatus('Settings imported and saved successfully!');
+                chrome.runtime.sendMessage({ action: 'scheduleUpdated' });
+              });
+            } else {
+              hasExistingSettings = true;
+              originalSettings = {
+                scheduleWeekday: JSON.parse(JSON.stringify(newWeekday)),
+                scheduleWeekend: JSON.parse(JSON.stringify(newWeekend)),
+                scheduleHoliday: JSON.parse(JSON.stringify(newHoliday)),
+                features: JSON.parse(JSON.stringify(newFeatures))
+              };
+              showStatus('Settings imported and saved (mocked context)!');
+            }
+          };
+
+          if (requiresUnlock(newWeekday, newWeekend, newHoliday, newFeatures)) {
+            showUnlockOverlay(performImportSave);
+          } else {
+            performImportSave();
+          }
+
+        } catch (err) {
+          showStatus('Error parsing JSON file.', true);
+        }
+        importFile.value = '';
+      };
+      reader.readAsText(file);
+    });
+  }
 });
